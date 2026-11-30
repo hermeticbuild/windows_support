@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load(":analyze_only.bzl", "analyze_directory_info")
 
 genrule(
     name = "ordinary_project_artifact",
@@ -6,7 +7,21 @@ genrule(
     cmd = "echo ordinary project artifact > $@",
 )
 
+analyze_directory_info(
+    name = "msvc_include_analysis_only",
+    target = "@msvc_runtime//:msvc_include",
+)
+
+analyze_directory_info(
+    name = "msvc_lib_analysis_only",
+    target = "@msvc_runtime//:msvc_lib",
+)
+
 build_test(
     name = "registered_msvc_runtime_extension_without_eula_test",
-    targets = [":ordinary_project_artifact"],
+    targets = [
+        ":msvc_include_analysis_only",
+        ":msvc_lib_analysis_only",
+        ":ordinary_project_artifact",
+    ],
 )

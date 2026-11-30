@@ -1,0 +1,177 @@
+"""Generated BUILD template for an unlicensed MSVC runtime repository.
+
+When `BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA` is not accepted, no MSVC runtime
+files are downloaded. Instead, all exported targets remain analyzable (so
+cross-platform queries, aspects, and analysis-only targets do not fail), and
+fail with the license error only if an action actually consumes them.
+"""
+
+load("@bazel_skylib//rules/directory:directory.bzl", "directory")
+load("@bazel_skylib//rules/directory:subdirectory.bzl", "subdirectory")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["versions.bzl"])
+
+_INCLUDE_SENTINEL = "__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/include/.msvc_license_check_failed"
+
+_LIB_ARM64_SENTINEL = "__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/lib/arm64/.msvc_license_check_failed"
+
+_LIB_X64_SENTINEL = "__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/lib/x64/.msvc_license_check_failed"
+
+_REDIST_X64_SENTINEL = "__MSVC_RUNTIME_DIR__/Contents/VC/Redist/MSVC/unlicensed/x64/.msvc_license_check_failed"
+
+_REDIST_ARM64_SENTINEL = "__MSVC_RUNTIME_DIR__/Contents/VC/Redist/MSVC/unlicensed/arm64/.msvc_license_check_failed"
+
+_REDIST_DEBUG_X64_SENTINEL = "__MSVC_RUNTIME_DIR__/Contents/VC/Redist/MSVC/unlicensed/debug_nonredist/x64/.msvc_license_check_failed"
+
+_REDIST_DEBUG_ARM64_SENTINEL = "__MSVC_RUNTIME_DIR__/Contents/VC/Redist/MSVC/unlicensed/debug_nonredist/arm64/.msvc_license_check_failed"
+
+genrule(
+    name = "_msvc_license_check_failed",
+    outs = [
+        _INCLUDE_SENTINEL,
+        _LIB_ARM64_SENTINEL,
+        _LIB_X64_SENTINEL,
+        _REDIST_X64_SENTINEL,
+        _REDIST_ARM64_SENTINEL,
+        _REDIST_DEBUG_X64_SENTINEL,
+        _REDIST_DEBUG_ARM64_SENTINEL,
+    ],
+    cmd = """cat >&2 <<'EOF'
+MSVC license check failed, to resolve that failure please:
+  1. ensure that your machine is legally allowed to use the MSVC runtime
+  2. set the environment variable `BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA` to `1`, e.g. via `--repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1`
+
+See https://visualstudio.microsoft.com/license-terms for more information.
+EOF
+exit 1""",
+    cmd_bat = """(
+echo MSVC license check failed, to resolve that failure please:
+echo   1. ensure that your machine is legally allowed to use the MSVC runtime
+echo   2. set the environment variable `BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA` to `1`, e.g. via `--repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1`
+echo.
+echo See https://visualstudio.microsoft.com/license-terms for more information.
+) 1>&2 && exit /b 1""",
+    message = "MSVC license check failed",
+    tags = ["manual"],
+)
+
+config_setting(
+    name = "windows_aarch64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:windows",
+    ],
+)
+
+directory(
+    name = "sysroot_files",
+    srcs = [":_msvc_license_check_failed"],
+)
+
+subdirectory(
+    name = "sysroot_directory",
+    parent = ":sysroot_files",
+    path = "__MSVC_RUNTIME_DIR__",
+)
+
+directory(
+    name = "msvc_include_files",
+    srcs = [_INCLUDE_SENTINEL],
+)
+
+subdirectory(
+    name = "msvc_include",
+    parent = ":msvc_include_files",
+    path = "__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/include",
+)
+
+directory(
+    name = "msvc_lib_arm64_files",
+    srcs = [_LIB_ARM64_SENTINEL],
+)
+
+subdirectory(
+    name = "msvc_lib_arm64",
+    parent = ":msvc_lib_arm64_files",
+    path = "__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/lib/arm64",
+)
+
+directory(
+    name = "msvc_lib_x64_files",
+    srcs = [_LIB_X64_SENTINEL],
+)
+
+subdirectory(
+    name = "msvc_lib_x64",
+    parent = ":msvc_lib_x64_files",
+    path = "__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/lib/x64",
+)
+
+alias(
+    name = "msvc_lib",
+    actual = select({
+        ":windows_aarch64": ":msvc_lib_arm64",
+        "//conditions:default": ":msvc_lib_x64",
+    }),
+)
+
+filegroup(
+    name = "vc_redist_x64",
+    srcs = [_REDIST_X64_SENTINEL],
+)
+
+filegroup(
+    name = "vc_redist_arm64",
+    srcs = [_REDIST_ARM64_SENTINEL],
+)
+
+alias(
+    name = "vc_redist",
+    actual = select({
+        ":windows_aarch64": ":vc_redist_arm64",
+        "//conditions:default": ":vc_redist_x64",
+    }),
+)
+
+filegroup(
+    name = "vc_redist_debug_x64",
+    srcs = [_REDIST_DEBUG_X64_SENTINEL],
+)
+
+filegroup(
+    name = "vc_redist_debug_arm64",
+    srcs = [_REDIST_DEBUG_ARM64_SENTINEL],
+)
+
+alias(
+    name = "vc_redist_debug",
+    actual = select({
+        ":windows_aarch64": ":vc_redist_debug_arm64",
+        "//conditions:default": ":vc_redist_debug_x64",
+    }),
+)
+
+filegroup(
+    name = "all_files",
+    srcs = [":_msvc_license_check_failed"],
+)
+
+filegroup(
+    name = "msvc_runtime",
+    srcs = [":sysroot_directory"],
+)
+
+filegroup(
+    name = "headers_include",
+    srcs = [_INCLUDE_SENTINEL],
+)
+
+filegroup(
+    name = "libs",
+    srcs = [
+        _LIB_ARM64_SENTINEL,
+        _LIB_X64_SENTINEL,
+    ],
+)
