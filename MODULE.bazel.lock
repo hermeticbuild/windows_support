@@ -223,7 +223,7 @@
   "moduleExtensions": {
     "//windows:extensions.bzl%msvc_runtime": {
       "general": {
-        "bzlTransitiveDigest": "XQQkNl/mHiURPcpsyFVdLF76KA25mQgikniKWoFwcb0=",
+        "bzlTransitiveDigest": "TyQh3uvUrFohS+oZOLKEY0P3aAr5cTCoWfasCJxZRo8=",
         "usagesDigest": "oIQkiqNrV2CIFBHapOnG8LKQhVBRkZg3Ssd7whsl6L0=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
@@ -254,7 +254,7 @@
     },
     "//windows:extensions.bzl%windows_sdk": {
       "general": {
-        "bzlTransitiveDigest": "XQQkNl/mHiURPcpsyFVdLF76KA25mQgikniKWoFwcb0=",
+        "bzlTransitiveDigest": "TyQh3uvUrFohS+oZOLKEY0P3aAr5cTCoWfasCJxZRo8=",
         "usagesDigest": "eUYrrIZ3OcVvmZC8yt3OMRe6PSjHUu1Suu6vgqnuwYE=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
