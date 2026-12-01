@@ -447,6 +447,23 @@ def _read_configure_tag(module_ctx):
 
     fail("Missing msvc_runtime.configure(...): set msvc_runtime.configure(...) in your MODULE.bazel")
 
+def _extension_metadata(module_ctx, repository_name, installer_manifest):
+    metadata_kwargs = {
+        "facts": {_INSTALLER_MANIFEST_FACTS_KEY: installer_manifest},
+        # Only a manifest pinned by both URL and integrity yields the same
+        # result on every evaluation. A channel-derived manifest has no
+        # integrity and can change under the same configuration.
+        "reproducible": bool(installer_manifest["url"] and installer_manifest["integrity"]),
+    }
+    if module_ctx.root_module_has_non_dev_dependency:
+        metadata_kwargs["root_module_direct_deps"] = [repository_name]
+        metadata_kwargs["root_module_direct_dev_deps"] = []
+    else:
+        metadata_kwargs["root_module_direct_deps"] = []
+        metadata_kwargs["root_module_direct_dev_deps"] = [repository_name]
+
+    return module_ctx.extension_metadata(**metadata_kwargs)
+
 def _msvc_runtime_extension_impl(module_ctx):
     config = _read_configure_tag(module_ctx)
 
@@ -467,19 +484,7 @@ def _msvc_runtime_extension_impl(module_ctx):
         installer_manifest_integrity = installer_manifest["integrity"],
     )
 
-    metadata_kwargs = {
-        "facts": {_INSTALLER_MANIFEST_FACTS_KEY: installer_manifest},
-    }
-    if module_ctx.root_module_has_non_dev_dependency:
-        metadata_kwargs["root_module_direct_deps"] = [repository_name]
-        metadata_kwargs["root_module_direct_dev_deps"] = []
-    else:
-        metadata_kwargs["root_module_direct_deps"] = []
-        metadata_kwargs["root_module_direct_dev_deps"] = [repository_name]
-
-    return module_ctx.extension_metadata(
-        **metadata_kwargs
-    )
+    return _extension_metadata(module_ctx, repository_name, installer_manifest)
 
 msvc_runtime = module_extension(
     implementation = _msvc_runtime_extension_impl,
@@ -498,4 +503,9 @@ msvc_runtime = module_extension(
         }),
     },
     doc = "MSVC runtime extension.",
+)
+
+# Exposed only so that tests can exercise the private helpers.
+msvc_runtime_testing = struct(
+    extension_metadata = _extension_metadata,
 )
