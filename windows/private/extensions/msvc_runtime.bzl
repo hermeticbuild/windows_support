@@ -195,14 +195,58 @@ def _basename(path):
     path_str = str(path).replace("\\", "/")
     return path_str[path_str.rfind("/") + 1:]
 
+def _merge_directory_into(repository_ctx, source, target):
+    """Moves the children of `source` into `target`, then deletes `source`.
+
+    Directories present on both sides are merged. On any other clash the entry
+    already in `target` wins and the one from `source` is dropped. Starlark has
+    no recursion, so pending pairs are processed from a worklist.
+    """
+    pending = [(source, target)]
+    for _ in range(1000000):
+        if not pending:
+            break
+        src, dst = pending.pop()
+        for child in src.readdir():
+            destination = dst.get_child(child.basename)
+            if not destination.exists:
+                repository_ctx.rename(child, destination)
+            elif child.is_dir and destination.is_dir:
+                pending.append((child, destination))
+    if pending:
+        fail("too many nested directories while merging {} into {}".format(source, target))
+    repository_ctx.delete(source)
+
 def _keep_only_children(repository_ctx, directory, child_names):
     if not directory.exists or not directory.is_dir:
         return
-    allowed = {name: True for name in child_names}
-    for entry in directory.readdir():
-        if allowed.get(_basename(entry), False):
+
+    # Package payloads are not consistent about the case of directory names
+    # (e.g. `Include` vs `include`), and extraction on a case-sensitive
+    # filesystem keeps the original spelling. Match case-insensitively and
+    # rename kept entries to the expected spelling, so that the paths used
+    # later (nested pruning, BUILD globs) resolve.
+    expected = {name.lower(): name for name in child_names}
+    entries = directory.readdir()
+    present = {entry.basename: True for entry in entries}
+    for entry in entries:
+        name = entry.basename
+        want = expected.get(name.lower())
+        if want == None:
+            repository_ctx.delete(entry)
+        elif want == name:
             continue
-        repository_ctx.delete(entry)
+        elif present.get(want, False):
+            # Both spellings were extracted (only possible on a case-sensitive
+            # filesystem): fold this one into the expected one.
+            _merge_directory_into(repository_ctx, entry, directory.get_child(want))
+        else:
+            # Go through a temporary name: on a case-insensitive filesystem the
+            # destination would otherwise already exist.
+            temporary = directory.get_child(want + ".case-fix")
+            repository_ctx.rename(entry, temporary)
+            repository_ctx.rename(temporary, directory.get_child(want))
+            present[want] = True
 
 def _is_dotted_version(name):
     parts = name.split(".")
@@ -498,4 +542,9 @@ msvc_runtime = module_extension(
         }),
     },
     doc = "MSVC runtime extension.",
+)
+
+# Exposed only so that tests can exercise the private helpers.
+msvc_runtime_testing = struct(
+    keep_only_children = _keep_only_children,
 )
