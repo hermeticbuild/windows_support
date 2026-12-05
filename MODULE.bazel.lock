@@ -221,40 +221,9 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
-    "//windows:extensions.bzl%msvc_runtime": {
-      "general": {
-        "bzlTransitiveDigest": "XQQkNl/mHiURPcpsyFVdLF76KA25mQgikniKWoFwcb0=",
-        "usagesDigest": "oIQkiqNrV2CIFBHapOnG8LKQhVBRkZg3Ssd7whsl6L0=",
-        "recordedInputs": [
-          "REPO_MAPPING:,bazel_tools bazel_tools"
-        ],
-        "generatedRepoSpecs": {
-          "msvc_runtime": {
-            "repoRuleId": "@@//windows/private/extensions:msvc_runtime.bzl%_msvc_runtime_repository",
-            "attributes": {
-              "msvc_version": "14.50.35717",
-              "architectures": [
-                "x64",
-                "arm64"
-              ],
-              "installer_manifest_url": "https://download.visualstudio.microsoft.com/download/pr/fdc37f6e-59f6-4054-838a-b476eeaa6ec3/1d82370739911457e0a2f6be15d8b5f569531b352b2eabb961429eea1e99e356/VisualStudio.vsman",
-              "installer_manifest_integrity": "sha256-qOhU+p8/uurCfXME4pfxZg1xN0ATid61fPeYPzPBb+8="
-            }
-          }
-        },
-        "moduleExtensionMetadata": {
-          "explicitRootModuleDirectDeps": [
-            "msvc_runtime"
-          ],
-          "explicitRootModuleDirectDevDeps": [],
-          "useAllRepos": "NO",
-          "reproducible": false
-        }
-      }
-    },
     "//windows:extensions.bzl%windows_sdk": {
       "general": {
-        "bzlTransitiveDigest": "XQQkNl/mHiURPcpsyFVdLF76KA25mQgikniKWoFwcb0=",
+        "bzlTransitiveDigest": "Wwipf8Nvp4QDfAjpR/wKaKuYamOQl15iUzhnay8dm3U=",
         "usagesDigest": "eUYrrIZ3OcVvmZC8yt3OMRe6PSjHUu1Suu6vgqnuwYE=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
