@@ -135,10 +135,22 @@ def _download_json(module_ctx, url, output, integrity = ""):
         decoded_struct = decoded,
     )
 
+def _language_rank(pkg):
+    language = (pkg.get("language") or "neutral").lower()
+    if language == "neutral":
+        return 2
+    if language == "en-us":
+        return 1
+    return 0
+
 def _collect_vctools_packages(installer_manifest, architectures):
+    # Resource packages share one id across languages: keep the neutral or en-US one.
     packages_by_id = {}
     for pkg in installer_manifest.get("packages", []):
-        packages_by_id[pkg.get("id", "").lower()] = pkg
+        package_id = pkg.get("id", "").lower()
+        existing = packages_by_id.get(package_id)
+        if existing == None or _language_rank(pkg) >= _language_rank(existing):
+            packages_by_id[package_id] = pkg
 
     pending = []
     for arch in architectures:

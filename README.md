@@ -110,6 +110,7 @@ A target is empty if the downloaded packages do not ship that host.
 
 The tools are not statically linked. The DLLs they need besides Windows system DLLs (`c1.dll`, `c2.dll`, `mspdb140.dll`, `vcruntime140.dll`, `msvcp140.dll`, `rcdll.dll`, ...) ship in the same directory, and Windows loads them from the directory of the executable.
 So depend on the whole filegroup (e.g. as `tools` of an action) and run the executable from its location in it, do not copy it out alone.
+Only the English (`1033`) message resources are kept. Set `VSLANG=1033` in the action environment so the tools always print English messages.
 
 ## Limitations
 
