@@ -23,11 +23,40 @@ alias(
     tags = ["manual"],
 )
 
+alias(
+    name = "configured_msvc_vcruntime_include",
+    actual = "@msvc_runtime//:msvc_vcruntime_include",
+    tags = ["manual"],
+)
+
+alias(
+    name = "configured_msvc_com_support_include",
+    actual = "@msvc_runtime//:msvc_com_support_include",
+    tags = ["manual"],
+)
+
+[
+    alias(
+        name = "configured_msvc_{}_libraries".format(subset),
+        actual = "@msvc_runtime//:msvc_{}_libraries".format(subset),
+        tags = ["manual"],
+    )
+    for subset in ("com", "common", "dynamic", "dynamic_debug", "static", "static_debug")
+]
+
 build_test(
     name = "smoke_test",
     targets = [
         ":configured_msvc_runtime_repo",
         ":configured_msvc_runtime_vc_redist",
+        ":configured_msvc_vcruntime_include",
+        ":configured_msvc_com_support_include",
+        ":configured_msvc_com_libraries",
+        ":configured_msvc_common_libraries",
+        ":configured_msvc_dynamic_libraries",
+        ":configured_msvc_dynamic_debug_libraries",
+        ":configured_msvc_static_libraries",
+        ":configured_msvc_static_debug_libraries",
         ":configured_windows_sdk_repo",
     ],
 )
@@ -58,4 +87,18 @@ diff_test(
         target_under_test = "@windows_sdk//:winsdk_{}_include".format(name),
     )
     for name in ("ucrt", "shared", "um", "winrt")
+]
+
+[
+    source_directory_test(
+        name = "{}_test".format(name),
+        target_under_test = "@msvc_runtime//:{}".format(name),
+    )
+    for name in [
+        "msvc_com_support_include",
+        "msvc_vcruntime_include",
+    ] + [
+        "msvc_{}_libraries".format(subset)
+        for subset in ("com", "common", "dynamic", "dynamic_debug", "static", "static_debug")
+    ]
 ]
