@@ -14,6 +14,7 @@ MSVC_TOOL_FILES = [
     "msvcp140.dll",
     "vcruntime140.dll",
     "vcruntime140_1.dll",
+    "1033/clui.dll",
 ]
 
 TOOLS = {
@@ -25,6 +26,14 @@ TOOLS = {
     "msvc_tools_x64_x64": (
         "@msvc_runtime//:msvc_tools_x64_x64",
         MSVC_TOOL_FILES,
+    ),
+    "msvc_tools_arm64_arm64": (
+        "@msvc_runtime//:msvc_tools_arm64_arm64",
+        [f for f in MSVC_TOOL_FILES if f != "vcruntime140_1.dll"],
+    ),
+    "msvc_tools_arm64_x64": (
+        "@msvc_runtime//:msvc_tools_arm64_x64",
+        [f for f in MSVC_TOOL_FILES if f != "vcruntime140_1.dll"],
     ),
     "winsdk_bin_x64": (
         "@windows_sdk//:winsdk_bin_x64",
@@ -41,7 +50,7 @@ TOOLS = {
         name = name + "_check",
         srcs = [label],
         outs = [name + "_check.txt"],
-        cmd = "for want in {}; do found=; for f in $(SRCS); do [ \"$${{f##*/}}\" = $$want ] && found=1; done; [ -n \"$$found\" ] || {{ echo 'missing '$$want' in {}'; exit 1; }}; done; touch $@".format(
+        cmd = "for want in {}; do found=; for f in $(SRCS); do case $$f in */$$want) found=1 ;; esac; done; [ -n \"$$found\" ] || {{ echo 'missing '$$want' in {}'; exit 1; }}; done; touch $@".format(
             " ".join(files),
             label,
         ),
