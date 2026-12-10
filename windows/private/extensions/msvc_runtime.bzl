@@ -191,6 +191,100 @@ def _collect_vctools_packages(installer_manifest, architectures):
 
     return vctools_packages
 
+# Architectures with a Microsoft.VC.<version>.ASAN.<arch>.base package, mapped
+# to the clang_rt CPU suffix and to the bin/ host directory that holds the DLL
+# (each package ships it in the native host directory). arm and arm64ec have no
+# ASan package.
+_ASAN_ARCHITECTURES = {
+    "arm64": struct(cpu = "aarch64", host = "HostArm64"),
+    "x64": struct(cpu = "x86_64", host = "Hostx64"),
+    "x86": struct(cpu = "i386", host = "Hostx86"),
+}
+
+def _asan_architectures(architectures):
+    asan_architectures = [arch for arch in architectures if arch in _ASAN_ARCHITECTURES]
+    if not asan_architectures:
+        fail("asan = True needs at least one of {} in architectures, got {}".format(sorted(_ASAN_ARCHITECTURES.keys()), architectures))
+    return asan_architectures
+
+def _collect_asan_packages(installer_manifest, architectures):
+    # The ASan packages are not in the closure of the VC.Tools components.
+    # Select them for the toolset versions of that closure, without walking
+    # their dependencies: those are the tools packages msvc_runtime extracts.
+    prefix = "microsoft.vc."
+    versions = {}
+    for package_id in _collect_vctools_packages(installer_manifest, architectures).keys():
+        package_id = package_id.lower()
+        if package_id.startswith(prefix) and ".tools.host" in package_id:
+            versions[package_id[len(prefix):package_id.index(".tools.host")]] = True
+
+    wanted = {}
+    for version in versions:
+        wanted["microsoft.vc.{}.asan.headers.base".format(version)] = True
+        for arch in _asan_architectures(architectures):
+            wanted["microsoft.vc.{}.asan.{}.base".format(version, arch)] = True
+
+    packages = {}
+    for pkg in installer_manifest.get("packages", []):
+        if pkg.get("id", "").lower() in wanted and pkg.get("type", "").lower() == "vsix":
+            packages[pkg.get("id", "")] = pkg
+    if not packages:
+        fail("failed to find the MSVC AddressSanitizer packages for {} in installer manifest".format(architectures))
+    return packages
+
+def _download_vsix_packages(repository_ctx, packages, sysroot_dir):
+    """Downloads and extracts VSIX packages into sysroot_dir.
+
+    Returns:
+        Whether every downloaded payload had a sha256.
+    """
+    all_downloaded_payloads_have_sha256 = True
+    pending_vsix_downloads = []
+    vsix_paths = []
+    for package_id in packages.keys():
+        pkg = packages[package_id]
+        payloads = pkg.get("payloads", [])
+        payload = payloads[0]
+        file_name = _basename(payload.get("fileName", ""))
+        if not file_name.lower().endswith(".zip"):
+            file_name = file_name + ".zip"
+        local_path = "msvc_runtime_downloads/vctools/{}/{}".format(package_id.replace("\\", "_").replace("/", "_").replace(":", "_"), file_name)
+        vsix_paths.append(local_path)
+
+        download_kwargs = {
+            "url": [payload["url"]],
+            "output": local_path,
+            "block": False,
+        }
+        if payload.get("sha256", ""):
+            download_kwargs["sha256"] = payload["sha256"]
+        else:
+            all_downloaded_payloads_have_sha256 = False
+        pending_vsix_downloads.append(repository_ctx.download(**download_kwargs))
+
+    for token in pending_vsix_downloads:
+        token.wait()
+
+    for vsix_path in vsix_paths:
+        repository_ctx.extract(vsix_path, output = sysroot_dir)
+
+    return all_downloaded_payloads_have_sha256
+
+def _repo_metadata(repository_ctx, installer_manifest, all_downloaded_payloads_have_sha256, attr_names):
+    if all_downloaded_payloads_have_sha256 and repository_ctx.attr.installer_manifest_integrity != "":
+        return repository_ctx.repo_metadata(reproducible = True)
+    reproducibility_overrides = {}
+    if installer_manifest.integrity != repository_ctx.attr.installer_manifest_integrity:
+        reproducibility_overrides["installer_manifest_integrity"] = installer_manifest.integrity
+    return repository_ctx.repo_metadata(
+        reproducible = False,
+        attrs_for_reproducibility = update_attrs(
+            repository_ctx.attr,
+            attr_names,
+            reproducibility_overrides,
+        ),
+    )
+
 def _basename(path):
     path_str = str(path).replace("\\", "/")
     return path_str[path_str.rfind("/") + 1:]
@@ -309,36 +403,7 @@ def _msvc_runtime_repository_impl(repository_ctx):
     packages = _collect_vctools_packages(installer_manifest.decoded_struct, repository_ctx.attr.architectures)
 
     # Download/extract VSIX packages to look for the MSVC runtime pieces
-
-    all_downloaded_payloads_have_sha256 = True
-    pending_vsix_downloads = []
-    vsix_paths = []
-    for package_id in packages.keys():
-        pkg = packages[package_id]
-        payloads = pkg.get("payloads", [])
-        payload = payloads[0]
-        file_name = _basename(payload.get("fileName", ""))
-        if not file_name.lower().endswith(".zip"):
-            file_name = file_name + ".zip"
-        local_path = "msvc_runtime_downloads/vctools/{}/{}".format(package_id.replace("\\", "_").replace("/", "_").replace(":", "_"), file_name)
-        vsix_paths.append(local_path)
-
-        download_kwargs = {
-            "url": [payload["url"]],
-            "output": local_path,
-            "block": False,
-        }
-        if payload.get("sha256", ""):
-            download_kwargs["sha256"] = payload["sha256"]
-        else:
-            all_downloaded_payloads_have_sha256 = False
-        pending_vsix_downloads.append(repository_ctx.download(**download_kwargs))
-
-    for token in pending_vsix_downloads:
-        token.wait()
-
-    for vsix_path in vsix_paths:
-        repository_ctx.extract(vsix_path, output = sysroot_dir)
+    all_downloaded_payloads_have_sha256 = _download_vsix_packages(repository_ctx, packages, sysroot_dir)
 
     requested_version_dir = repository_ctx.path("{}/Contents/VC/Tools/MSVC/{}".format(sysroot_dir, msvc_version))
     if not requested_version_dir.exists or not requested_version_dir.is_dir:
@@ -379,20 +444,42 @@ VC_REDIST_VERSION = {vc_redist_version}
         },
     )
 
-    if all_downloaded_payloads_have_sha256 and repository_ctx.attr.installer_manifest_integrity != "":
-        return repository_ctx.repo_metadata(reproducible = True)
-    else:
-        reproducibility_overrides = {}
-        if installer_manifest.integrity != repository_ctx.attr.installer_manifest_integrity:
-            reproducibility_overrides["installer_manifest_integrity"] = installer_manifest.integrity
-        return repository_ctx.repo_metadata(
-            reproducible = False,
-            attrs_for_reproducibility = update_attrs(
-                repository_ctx.attr,
-                _MSVC_RUNTIME_REPOSITORY_ATTRS.keys(),
-                reproducibility_overrides,
-            ),
-        )
+    return _repo_metadata(repository_ctx, installer_manifest, all_downloaded_payloads_have_sha256, _MSVC_RUNTIME_REPOSITORY_ATTRS.keys())
+
+def _msvc_asan_repository_impl(repository_ctx):
+    _check_msvc_license_requirements(repository_ctx)
+
+    sysroot_dir = "sysroot"
+    msvc_version = repository_ctx.attr.msvc_version
+    if not msvc_version:
+        fail("msvc_version must be set")
+
+    installer_manifest = _download_installer_manifest(
+        repository_ctx,
+        repository_ctx.attr.installer_manifest_url,
+        repository_ctx.attr.installer_manifest_integrity,
+    )
+    packages = _collect_asan_packages(installer_manifest.decoded_struct, repository_ctx.attr.architectures)
+    all_downloaded_payloads_have_sha256 = _download_vsix_packages(repository_ctx, packages, sysroot_dir)
+
+    requested_version_dir = repository_ctx.path("{}/Contents/VC/Tools/MSVC/{}".format(sysroot_dir, msvc_version))
+    if not requested_version_dir.exists or not requested_version_dir.is_dir:
+        fail("failed to find Contents/VC/Tools/MSVC/{} in extracted MSVC AddressSanitizer payloads".format(msvc_version))
+
+    repository_ctx.template(
+        "BUILD.bazel",
+        repository_ctx.attr._build_file,
+        substitutions = {
+            "__ASAN_ARCHITECTURES__": repr([
+                (arch, _ASAN_ARCHITECTURES[arch].cpu, _ASAN_ARCHITECTURES[arch].host)
+                for arch in _asan_architectures(repository_ctx.attr.architectures)
+            ]),
+            "__MSVC_RUNTIME_DIR__": sysroot_dir,
+            "__MSVC_VERSION__": msvc_version,
+        },
+    )
+
+    return _repo_metadata(repository_ctx, installer_manifest, all_downloaded_payloads_have_sha256, _MSVC_ASAN_REPOSITORY_ATTRS.keys())
 
 _MSVC_RUNTIME_ATTR = {
     "architectures": attr.string_list(
@@ -424,6 +511,20 @@ _msvc_runtime_repository = repository_rule(
     implementation = _msvc_runtime_repository_impl,
     attrs = _MSVC_RUNTIME_REPOSITORY_ATTRS,
     environ = [_MSVC_RUNTIME_VISUAL_STUDIO_EULA_ENV],
+)
+
+_MSVC_ASAN_REPOSITORY_ATTRS = _MSVC_RUNTIME_ATTR | {
+    "_build_file": attr.label(
+        allow_single_file = True,
+        default = ":msvc_asan.BUILD.bazel",
+    ),
+}
+
+_msvc_asan_repository = repository_rule(
+    implementation = _msvc_asan_repository_impl,
+    attrs = _MSVC_ASAN_REPOSITORY_ATTRS,
+    environ = [_MSVC_RUNTIME_VISUAL_STUDIO_EULA_ENV],
+    doc = "The MSVC AddressSanitizer runtime, apart from msvc_runtime so that only builds that use it download it.",
 )
 
 def _read_configure_tag(module_ctx):
@@ -458,24 +559,36 @@ def _msvc_runtime_extension_impl(module_ctx):
         _INSTALLER_MANIFEST_FACTS_KEY,
     )
 
-    repository_name = "msvc_runtime"
+    repository_names = ["msvc_runtime"]
     _msvc_runtime_repository(
-        name = repository_name,
+        name = "msvc_runtime",
         msvc_version = config.msvc_version,
         architectures = config.architectures,
         installer_manifest_url = installer_manifest["url"],
         installer_manifest_integrity = installer_manifest["integrity"],
     )
 
+    # Opt-in, so that root modules without use_repo(..., "msvc_asan") get no
+    # warning about a direct dependency they don't import.
+    if config.asan:
+        repository_names.append("msvc_asan")
+        _msvc_asan_repository(
+            name = "msvc_asan",
+            msvc_version = config.msvc_version,
+            architectures = config.architectures,
+            installer_manifest_url = installer_manifest["url"],
+            installer_manifest_integrity = installer_manifest["integrity"],
+        )
+
     metadata_kwargs = {
         "facts": {_INSTALLER_MANIFEST_FACTS_KEY: installer_manifest},
     }
     if module_ctx.root_module_has_non_dev_dependency:
-        metadata_kwargs["root_module_direct_deps"] = [repository_name]
+        metadata_kwargs["root_module_direct_deps"] = repository_names
         metadata_kwargs["root_module_direct_dev_deps"] = []
     else:
         metadata_kwargs["root_module_direct_deps"] = []
-        metadata_kwargs["root_module_direct_dev_deps"] = [repository_name]
+        metadata_kwargs["root_module_direct_dev_deps"] = repository_names
 
     return module_ctx.extension_metadata(
         **metadata_kwargs
@@ -485,6 +598,9 @@ msvc_runtime = module_extension(
     implementation = _msvc_runtime_extension_impl,
     tag_classes = {
         "configure": tag_class(attrs = _MSVC_RUNTIME_ATTR | {
+            "asan": attr.bool(
+                doc = "Also declare `@msvc_asan`, with the MSVC AddressSanitizer runtime for `msvc_version` and the `x64`, `arm64` and `x86` entries of `architectures` (there is no ASan package for `arm` or `arm64ec`). It is downloaded only when a build uses one of its targets.",
+            ),
             "visual_studio_channel_url": attr.string(
                 default = _DEFAULT_VS_CHANNEL_URL,
                 doc = "Visual Studio release channel URL used to resolve the installer manifest, use `visual_studio_installer_manifest_url` and `visual_studio_installer_manifest_integrity` for reproducibility instead",
