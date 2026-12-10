@@ -1,0 +1,3 @@
+load(":msvc_runtime_test.bzl", "msvc_runtime_test_suite")
+
+msvc_runtime_test_suite(name = "msvc_runtime_test_suite")
