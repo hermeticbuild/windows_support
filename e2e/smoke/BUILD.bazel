@@ -32,6 +32,62 @@ build_test(
     ],
 )
 
+MSVC_ASAN_FILES = [
+    "{}_{}".format(part, arch)
+    for part in [
+        "dll",
+        "dynamic_runtime_thunk",
+        "import_library",
+        "static_runtime_thunk",
+    ]
+    for arch in [
+        "arm64",
+        "x64",
+    ]
+]
+
+# Each of these @msvc_asan targets holds exactly one file.
+[
+    genrule(
+        name = "msvc_asan_{}_count".format(name),
+        srcs = ["@msvc_asan//:asan_{}".format(name)],
+        outs = ["msvc_asan_{}_count.txt".format(name)],
+        cmd = "echo $(SRCS) | wc -w | tr -d ' ' > $@",
+    )
+    for name in MSVC_ASAN_FILES
+]
+
+[
+    diff_test(
+        name = "msvc_asan_{}_test".format(name),
+        file1 = ":msvc_asan_{}_count".format(name),
+        file2 = ":one_file",
+    )
+    for name in MSVC_ASAN_FILES
+]
+
+write_file(
+    name = "one_file",
+    out = "one_file.txt",
+    content = [
+        "1",
+        "",
+    ],
+    newline = "unix",
+)
+
+genrule(
+    name = "msvc_asan_include_not_empty",
+    srcs = ["@msvc_asan//:asan_include"],
+    outs = ["msvc_asan_include_not_empty.txt"],
+    cmd = "test -n \"$(SRCS)\" && touch $@",
+)
+
+build_test(
+    name = "msvc_asan_include_test",
+    targets = [":msvc_asan_include_not_empty"],
+)
+
 write_file(
     name = "resolved_versions",
     out = "resolved_versions.txt",

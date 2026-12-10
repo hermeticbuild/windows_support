@@ -86,6 +86,20 @@ Notes:
 - the redist DLLs only exist for the `x64`, `x86` and `arm64` architectures (no VC redistributable exists for `arm` or `arm64ec`, the latter uses the x64/arm64 redists)
 - only the desktop flavor of the redist is exposed, the `onecore` flavor is not kept
 
+### AddressSanitizer runtime
+
+The MSVC AddressSanitizer runtime is not part of `@msvc_runtime`. Set `asan = True` to also declare `@msvc_asan`, which holds only the `Microsoft.VC.<version>.ASAN.*` packages for `msvc_version` and `architectures`. Bazel downloads them only when a build uses one of its targets.
+
+```starlark
+msvc_runtime.configure(
+    asan = True,
+    msvc_version = "14.50.35717",
+)
+use_repo(msvc_runtime, "msvc_asan", "msvc_runtime")
+```
+
+For each of `x64`, `arm64` and `x86` that is in `architectures`, `@msvc_asan` has `:asan_import_library_<arch>` (`clang_rt.asan_dynamic-<cpu>.lib`), `:asan_dynamic_runtime_thunk_<arch>`, `:asan_static_runtime_thunk_<arch>` and `:asan_dll_<arch>` (`clang_rt.asan_dynamic-<cpu>.dll`), plus `:asan_include` with the `sanitizer/` headers. There is no ASan package for `arm` or `arm64ec`, so those get no targets.
+
 ## Limitations
 
 Sadly, that module is not perfect, there are several major limitations:

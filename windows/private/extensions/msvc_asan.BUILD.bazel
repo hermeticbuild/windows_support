@@ -1,0 +1,28 @@
+"""Generated BUILD template for the extracted MSVC AddressSanitizer runtime repository."""
+
+package(default_visibility = ["//visibility:public"])
+
+# Only the configured architectures that have an ASan package get targets, so
+# a missing file fails the glob here instead of yielding an empty target.
+[
+    filegroup(
+        name = "asan_{}_{}".format(part, arch),
+        srcs = glob(["__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/{}".format(path.format(
+            arch = arch,
+            cpu = cpu,
+            host = host,
+        ))]),
+    )
+    for part, path in (
+        ("import_library", "lib/{arch}/clang_rt.asan_dynamic-{cpu}.lib"),
+        ("dynamic_runtime_thunk", "lib/{arch}/clang_rt.asan_dynamic_runtime_thunk-{cpu}.lib"),
+        ("static_runtime_thunk", "lib/{arch}/clang_rt.asan_static_runtime_thunk-{cpu}.lib"),
+        ("dll", "bin/{host}/{arch}/clang_rt.asan_dynamic-{cpu}.dll"),
+    )
+    for arch, cpu, host in __ASAN_ARCHITECTURES__
+]
+
+filegroup(
+    name = "asan_include",
+    srcs = glob(["__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/include/sanitizer/**"]),
+)
