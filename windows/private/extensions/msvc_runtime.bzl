@@ -70,7 +70,8 @@ def _resolve_installer_manifest_from_module_facts(
                 integrity = visual_studio_installer_manifest_integrity,
             )
         return {
-            "request": requested,
+            # Must match the key checked above, or the cached fact never hits.
+            "requested": requested,
             "url": download_infos.url,
             "integrity": download_infos.integrity,
         }
@@ -195,14 +196,58 @@ def _basename(path):
     path_str = str(path).replace("\\", "/")
     return path_str[path_str.rfind("/") + 1:]
 
+def _merge_directory_into(repository_ctx, source, target):
+    """Moves the children of `source` into `target`, then deletes `source`.
+
+    Directories present on both sides are merged. On any other clash the entry
+    already in `target` wins and the one from `source` is dropped. Starlark has
+    no recursion, so pending pairs are processed from a worklist.
+    """
+    pending = [(source, target)]
+    for _ in range(1000000):
+        if not pending:
+            break
+        src, dst = pending.pop()
+        for child in src.readdir():
+            destination = dst.get_child(child.basename)
+            if not destination.exists:
+                repository_ctx.rename(child, destination)
+            elif child.is_dir and destination.is_dir:
+                pending.append((child, destination))
+    if pending:
+        fail("too many nested directories while merging {} into {}".format(source, target))
+    repository_ctx.delete(source)
+
 def _keep_only_children(repository_ctx, directory, child_names):
     if not directory.exists or not directory.is_dir:
         return
-    allowed = {name: True for name in child_names}
-    for entry in directory.readdir():
-        if allowed.get(_basename(entry), False):
+
+    # Package payloads are not consistent about the case of directory names
+    # (e.g. `Include` vs `include`), and extraction on a case-sensitive
+    # filesystem keeps the original spelling. Match case-insensitively and
+    # rename kept entries to the expected spelling, so that the paths used
+    # later (nested pruning, BUILD globs) resolve.
+    expected = {name.lower(): name for name in child_names}
+    entries = directory.readdir()
+    present = {entry.basename: True for entry in entries}
+    for entry in entries:
+        name = entry.basename
+        want = expected.get(name.lower())
+        if want == None:
+            repository_ctx.delete(entry)
+        elif want == name:
             continue
-        repository_ctx.delete(entry)
+        elif present.get(want, False):
+            # Both spellings were extracted (only possible on a case-sensitive
+            # filesystem): fold this one into the expected one.
+            _merge_directory_into(repository_ctx, entry, directory.get_child(want))
+        else:
+            # Go through a temporary name: on a case-insensitive filesystem the
+            # destination would otherwise already exist.
+            temporary = directory.get_child(want + ".case-fix")
+            repository_ctx.rename(entry, temporary)
+            repository_ctx.rename(temporary, directory.get_child(want))
+            present[want] = True
 
 def _is_dotted_version(name):
     parts = name.split(".")
@@ -447,6 +492,23 @@ def _read_configure_tag(module_ctx):
 
     fail("Missing msvc_runtime.configure(...): set msvc_runtime.configure(...) in your MODULE.bazel")
 
+def _extension_metadata(module_ctx, repository_name, installer_manifest):
+    metadata_kwargs = {
+        "facts": {_INSTALLER_MANIFEST_FACTS_KEY: installer_manifest},
+        # Only a manifest pinned by both URL and integrity yields the same
+        # result on every evaluation. A channel-derived manifest has no
+        # integrity and can change under the same configuration.
+        "reproducible": bool(installer_manifest["url"] and installer_manifest["integrity"]),
+    }
+    if module_ctx.root_module_has_non_dev_dependency:
+        metadata_kwargs["root_module_direct_deps"] = [repository_name]
+        metadata_kwargs["root_module_direct_dev_deps"] = []
+    else:
+        metadata_kwargs["root_module_direct_deps"] = []
+        metadata_kwargs["root_module_direct_dev_deps"] = [repository_name]
+
+    return module_ctx.extension_metadata(**metadata_kwargs)
+
 def _msvc_runtime_extension_impl(module_ctx):
     config = _read_configure_tag(module_ctx)
 
@@ -467,19 +529,7 @@ def _msvc_runtime_extension_impl(module_ctx):
         installer_manifest_integrity = installer_manifest["integrity"],
     )
 
-    metadata_kwargs = {
-        "facts": {_INSTALLER_MANIFEST_FACTS_KEY: installer_manifest},
-    }
-    if module_ctx.root_module_has_non_dev_dependency:
-        metadata_kwargs["root_module_direct_deps"] = [repository_name]
-        metadata_kwargs["root_module_direct_dev_deps"] = []
-    else:
-        metadata_kwargs["root_module_direct_deps"] = []
-        metadata_kwargs["root_module_direct_dev_deps"] = [repository_name]
-
-    return module_ctx.extension_metadata(
-        **metadata_kwargs
-    )
+    return _extension_metadata(module_ctx, repository_name, installer_manifest)
 
 msvc_runtime = module_extension(
     implementation = _msvc_runtime_extension_impl,
@@ -498,4 +548,11 @@ msvc_runtime = module_extension(
         }),
     },
     doc = "MSVC runtime extension.",
+)
+
+# Exposed only so that tests can exercise the private helpers.
+msvc_runtime_testing = struct(
+    extension_metadata = _extension_metadata,
+    resolve_installer_manifest_from_module_facts = _resolve_installer_manifest_from_module_facts,
+    keep_only_children = _keep_only_children,
 )
