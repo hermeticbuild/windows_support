@@ -223,7 +223,7 @@
   "moduleExtensions": {
     "//windows:extensions.bzl%windows_sdk": {
       "general": {
-        "bzlTransitiveDigest": "jxMmqcinN39DF689izb1nMibWxQeKuAK0PMNPWqFs88=",
+        "bzlTransitiveDigest": "d7oN/PrDg1ws9hS5sdBkZn150/aGPa5IRehUDxQYXz0=",
         "usagesDigest": "eUYrrIZ3OcVvmZC8yt3OMRe6PSjHUu1Suu6vgqnuwYE=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
