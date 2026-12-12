@@ -106,13 +106,22 @@ directory(
         ),
     ]
     for name, path in [
-        ("msvc_{}".format(subset), "subsets/{}".format(subset))
+        (
+            "msvc_{}".format(subset),
+            "subsets/{}".format(subset),
+        )
         for subset in ("com_support_include", "vcruntime_include")
     ] + [
-        ("msvc_{}_libraries_{}".format(subset, arch), "subsets/lib/{}/{}".format(arch, subset))
+        (
+            "msvc_{}_libraries_{}".format(subset, arch),
+            "subsets/lib/{}/{}".format(arch, subset),
+        )
         for subset in ("com", "common", "dynamic", "dynamic_debug", "static", "static_debug")
         for arch in ("x64", "arm64")
-        if glob(["subsets/lib/{}/{}/*".format(arch, subset)], allow_empty = True)
+        if glob(
+            ["subsets/lib/{}/{}/*".format(arch, subset)],
+            allow_empty = True,
+        )
     ]
 ]
 
@@ -182,8 +191,8 @@ filegroup(
     name = "all_files",
     srcs = glob(
         ["**"],
-        exclude = ["subsets/**"],
         allow_empty = True,
+        exclude = ["subsets/**"],
     ),
 )
 
@@ -200,8 +209,8 @@ filegroup(
             "**/*.hh",
             "**/*.hpp",
         ],
-        exclude = ["subsets/**"],
         allow_empty = True,
+        exclude = ["subsets/**"],
     ),
 )
 
@@ -209,7 +218,7 @@ filegroup(
     name = "libs",
     srcs = glob(
         ["**/*.lib"],
-        exclude = ["subsets/**"],
         allow_empty = True,
+        exclude = ["subsets/**"],
     ),
 )
