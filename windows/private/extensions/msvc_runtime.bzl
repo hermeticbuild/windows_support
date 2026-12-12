@@ -1,6 +1,7 @@
 """bzlmod extension for assembling an MSVC runtime repository."""
 
 load("@bazel_tools//tools/build_defs/repo:utils.bzl", "update_attrs")
+load(":vctools_packages.bzl", "ARCH_TO_REDIST_PACKAGE", "collect_vctools_packages")
 
 _DEFAULT_ARCHITECTURES = ["x64", "arm64"]
 _DEFAULT_VS_CHANNEL_URL = "https://aka.ms/vs/stable/channel"
@@ -8,20 +9,6 @@ _INSTALLER_MANIFEST_DOWNLOADS_DIR = "installer_manifest_downloads"
 _INSTALLER_MANIFEST_FACTS_KEY = "visual_studio_installer_manifest_v1"
 _MSVC_RUNTIME_VISUAL_STUDIO_EULA_ENV = "BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA"
 _VISUAL_STUDIO_MANIFEST_COMPONENT = "Microsoft.VisualStudio.Manifests.VisualStudio"
-_ARCH_TO_MSVC_COMPONENT = {
-    "arm": "Microsoft.VisualStudio.Component.VC.Tools.ARM",
-    "arm64": "Microsoft.VisualStudio.Component.VC.Tools.ARM64",
-    "arm64ec": "Microsoft.VisualStudio.Component.VC.Tools.ARM64EC",
-    "x64": "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-    "x86": "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-}
-_ARCH_TO_REDIST_PACKAGE = {
-    "arm": None,  # no modern desktop redist package
-    "arm64": "Microsoft.VisualCpp.CRT.Redist.ARM64",
-    "arm64ec": None,  # arm64ec binaries run against the x64/arm64 redists
-    "x64": "Microsoft.VisualCpp.CRT.Redist.X64",
-    "x86": "Microsoft.VisualCpp.CRT.Redist.X86",
-}
 
 def _check_msvc_license_requirements(ctx):
     approval = ctx.getenv(_MSVC_RUNTIME_VISUAL_STUDIO_EULA_ENV)
@@ -135,62 +122,6 @@ def _download_json(module_ctx, url, output, integrity = ""):
         decoded_struct = decoded,
     )
 
-def _collect_vctools_packages(installer_manifest, architectures):
-    packages_by_id = {}
-    for pkg in installer_manifest.get("packages", []):
-        packages_by_id[pkg.get("id", "").lower()] = pkg
-
-    pending = []
-    for arch in architectures:
-        component = _ARCH_TO_MSVC_COMPONENT.get(arch)
-        if component == None:
-            fail("unknown architecture {}, do not know the correct MSVC tools package".format(arch))
-        if component.lower() not in packages_by_id:
-            fail("failed to find Visual Studio package {} in installer manifest".format(component))
-        pending.append(component.lower())
-
-        # The desktop VC redist packages are not reliably part of the tools
-        # components' dependency closure, request them explicitly.
-        redist_package = _ARCH_TO_REDIST_PACKAGE.get(arch)
-        if redist_package:
-            if redist_package.lower() not in packages_by_id:
-                fail("failed to find VC redist package {} in installer manifest".format(redist_package))
-            pending.append(redist_package.lower())
-
-    selected = {}
-    seen = {}
-    frontier = pending
-    for _ in range(len(packages_by_id)):
-        if not frontier:
-            break
-        next_frontier = []
-        for package_id in frontier:
-            if seen.get(package_id, False):
-                continue
-            seen[package_id] = True
-            pkg = packages_by_id.get(package_id)
-            if pkg == None:
-                continue
-            selected[package_id] = pkg
-            dependencies = pkg.get("dependencies", {})
-            if type(dependencies) == "list":
-                next_frontier.extend(sorted([dep.lower() for dep in dependencies]))
-            else:
-                next_frontier.extend(sorted([dep.lower() for dep in dependencies.keys()]))
-        frontier = next_frontier
-
-    vctools_packages = {}
-    for package_id in sorted(selected.keys()):
-        pkg = selected[package_id]
-        if pkg.get("type", "").lower() != "vsix":
-            continue
-        payloads = pkg.get("payloads", [])
-        if not payloads:
-            fail("package {} has no payloads".format(package_id))
-        vctools_packages[pkg.get("id", "")] = pkg
-
-    return vctools_packages
-
 def _basename(path):
     path_str = str(path).replace("\\", "/")
     return path_str[path_str.rfind("/") + 1:]
@@ -239,9 +170,9 @@ def _discover_redist_version(repository_ctx, sysroot_dir):
     return versions[0] if versions else None
 
 def _redist_architectures(architectures):
-    return [arch for arch in architectures if _ARCH_TO_REDIST_PACKAGE.get(arch)]
+    return [arch for arch in architectures if ARCH_TO_REDIST_PACKAGE.get(arch)]
 
-def _keep_exposed_runtime_files(repository_ctx, sysroot_dir, msvc_version, architectures, redist_version):
+def _keep_exposed_runtime_files(repository_ctx, sysroot_dir, msvc_version, architectures, redist_version, include_binaries):
     sysroot_path = repository_ctx.path(sysroot_dir)
     contents_dir = repository_ctx.path("{}/Contents".format(sysroot_dir))
     vc_dir = repository_ctx.path("{}/Contents/VC".format(sysroot_dir))
@@ -256,13 +187,20 @@ def _keep_exposed_runtime_files(repository_ctx, sysroot_dir, msvc_version, archi
     _keep_only_children(
         repository_ctx,
         repository_ctx.path("{}/Contents/VC/Tools/MSVC/{}".format(sysroot_dir, msvc_version)),
-        ["include", "lib"],
+        ["include", "lib", "bin"] if include_binaries else ["include", "lib"],
     )
     _keep_only_children(
         repository_ctx,
         repository_ctx.path("{}/Contents/VC/Tools/MSVC/{}/lib".format(sysroot_dir, msvc_version)),
         architectures,
     )
+    if include_binaries:
+        # Both the host and the target directory follow `architectures`:
+        # bin/Host<host>/<target> for every host and target in it.
+        bin_dir = "{}/Contents/VC/Tools/MSVC/{}/bin".format(sysroot_dir, msvc_version)
+        _keep_only_children(repository_ctx, repository_ctx.path(bin_dir), ["Host" + arch for arch in architectures])
+        for host in architectures:
+            _keep_only_children(repository_ctx, repository_ctx.path("{}/Host{}".format(bin_dir, host)), architectures)
 
     if redist_version:
         redist_architectures = _redist_architectures(architectures)
@@ -306,7 +244,10 @@ def _msvc_runtime_repository_impl(repository_ctx):
         repository_ctx.attr.installer_manifest_url,
         repository_ctx.attr.installer_manifest_integrity,
     )
-    packages = _collect_vctools_packages(installer_manifest.decoded_struct, repository_ctx.attr.architectures)
+
+    # The compilers in bin/Host<host> follow architectures when binaries are kept.
+    host_architectures = architectures if repository_ctx.attr.include_binaries else []
+    packages = collect_vctools_packages(installer_manifest.decoded_struct, architectures, host_architectures)
 
     # Download/extract VSIX packages to look for the MSVC runtime pieces
 
@@ -348,7 +289,7 @@ def _msvc_runtime_repository_impl(repository_ctx):
     redist_architectures = _redist_architectures(architectures)
     if redist_architectures and not redist_version:
         fail("failed to find Contents/VC/Redist/MSVC/<version> in extracted MSVC payloads for architectures {}".format(redist_architectures))
-    _keep_exposed_runtime_files(repository_ctx, sysroot_dir, msvc_version, architectures, redist_version)
+    _keep_exposed_runtime_files(repository_ctx, sysroot_dir, msvc_version, architectures, redist_version, repository_ctx.attr.include_binaries)
 
     repository_ctx.file(
         "versions.bzl",
@@ -411,6 +352,10 @@ _MSVC_RUNTIME_ATTR = {
     "installer_manifest_sha256": attr.string(
         doc = "Optional integrity (as sha256 hash) of the resolved/specified Visual Studio installer manifest",
     ),
+    "include_binaries": attr.bool(
+        default = False,
+        doc = "Also keep the MSVC tools (cl.exe, link.exe, lib.exe, ...) under Contents/VC/Tools/MSVC/<msvc_version>/bin/Host<host>/<target> for every host and target in `architectures`, exposed as `msvc_tools_<host>_<target>`.",
+    ),
 }
 
 _MSVC_RUNTIME_REPOSITORY_ATTRS = _MSVC_RUNTIME_ATTR | {
@@ -463,6 +408,7 @@ def _msvc_runtime_extension_impl(module_ctx):
         name = repository_name,
         msvc_version = config.msvc_version,
         architectures = config.architectures,
+        include_binaries = config.include_binaries,
         installer_manifest_url = installer_manifest["url"],
         installer_manifest_integrity = installer_manifest["integrity"],
     )
