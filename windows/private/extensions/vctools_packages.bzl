@@ -54,6 +54,7 @@ def collect_vctools_packages(installer_manifest, architectures, host_architectur
     Returns:
         A dict of package id to manifest entry for every VSIX to download.
     """
+
     # Resource packages share one id across languages: keep the neutral or en-US one.
     packages_by_id = {}
     for pkg in installer_manifest.get("packages", []):
