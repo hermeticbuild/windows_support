@@ -59,3 +59,10 @@ diff_test(
     )
     for name in ("ucrt", "shared", "um", "winrt")
 ]
+
+# Downloaded payloads are deleted once they are extracted.
+diff_test(
+    name = "msvc_runtime_contents_test",
+    file1 = "expected_msvc_runtime_contents.txt",
+    file2 = "@msvc_runtime_contents//:contents.txt",
+)

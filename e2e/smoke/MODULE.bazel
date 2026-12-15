@@ -38,3 +38,10 @@ windows_sdk.configure(
     windows_sdk_version = "10.0.26100.7705",
 )
 use_repo(windows_sdk, "windows_sdk")
+
+repository_contents = use_repo_rule("//:repository_contents.bzl", "repository_contents")
+
+repository_contents(
+    name = "msvc_runtime_contents",
+    file = "@msvc_runtime//:versions.bzl",
+)
