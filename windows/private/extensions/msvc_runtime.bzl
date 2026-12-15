@@ -100,12 +100,14 @@ def _resolve_installer_manifest_download_info_from_channel(module_ctx, channel_u
     fail("failed to find installer manifest URL in Visual Studio channel manifest")
 
 def _download_installer_manifest(module_ctx, installer_manifest_url, installer_manifest_integrity):
-    return _download_json(
+    installer_manifest = _download_json(
         module_ctx,
         installer_manifest_url,
         "{}/installer_manifest.json".format(_INSTALLER_MANIFEST_DOWNLOADS_DIR),
         installer_manifest_integrity,
     )
+    module_ctx.delete(_INSTALLER_MANIFEST_DOWNLOADS_DIR)
+    return installer_manifest
 
 def _download_json(module_ctx, url, output, integrity = ""):
     """Downloads the JSON pointed by the given URL to the given output path.
@@ -339,6 +341,7 @@ def _msvc_runtime_repository_impl(repository_ctx):
 
     for vsix_path in vsix_paths:
         repository_ctx.extract(vsix_path, output = sysroot_dir)
+    repository_ctx.delete("msvc_runtime_downloads")
 
     requested_version_dir = repository_ctx.path("{}/Contents/VC/Tools/MSVC/{}".format(sysroot_dir, msvc_version))
     if not requested_version_dir.exists or not requested_version_dir.is_dir:
