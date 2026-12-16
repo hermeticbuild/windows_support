@@ -36,7 +36,7 @@ def _keep_exposed_windows_sdk_files(repository_ctx, sysroot_dir, include_version
     _keep_only_children(
         repository_ctx,
         repository_ctx.path("{}/base/c/Include/{}".format(sysroot_dir, include_version)),
-        ["ucrt", "shared", "um", "winrt"],
+        ["ucrt", "shared", "um", "winrt", "cppwinrt"],
     )
 
     seen_architectures = {}
