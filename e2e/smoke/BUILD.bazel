@@ -59,3 +59,14 @@ diff_test(
     )
     for name in ("ucrt", "shared", "um", "winrt")
 ]
+
+source_directory_test(
+    name = "winsdk_cppwinrt_include_test",
+    required_headers = [
+        "winrt/base.h",
+        "winrt/impl/windows.foundation.0.h",
+        "winrt/windows.foundation.h",
+        "winrt/windows.storage.streams.h",
+    ],
+    target_under_test = "@windows_sdk//:winsdk_cppwinrt_include",
+)

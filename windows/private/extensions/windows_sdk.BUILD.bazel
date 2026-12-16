@@ -131,6 +131,31 @@ source_directory_headers(
 )
 
 directory(
+    name = "winsdk_cppwinrt_include_files",
+    srcs = glob(
+        ["__WINSDK_DIR__/base/c/Include/__WINSDK_INCLUDE_VERSION__/cppwinrt/**"],
+        allow_empty = True,
+    ),
+)
+
+subdirectory(
+    name = "winsdk_cppwinrt_include_directory",
+    parent = ":winsdk_cppwinrt_include_files",
+    path = "__WINSDK_DIR__/base/c/Include/__WINSDK_INCLUDE_VERSION__/cppwinrt",
+)
+
+filegroup(
+    name = "winsdk_cppwinrt_include_source_directory",
+    srcs = ["__WINSDK_DIR__/base/c/Include/__WINSDK_INCLUDE_VERSION__/cppwinrt"],
+)
+
+source_directory_headers(
+    name = "winsdk_cppwinrt_include",
+    directory = ":winsdk_cppwinrt_include_directory",
+    source_directory = ":winsdk_cppwinrt_include_source_directory",
+)
+
+directory(
     name = "winsdk_ucrt_lib_arm64_files",
     srcs = glob(
         ["__WINSDK_DIR__/arm64/c/ucrt/arm64/**"],
