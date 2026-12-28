@@ -210,9 +210,13 @@ def _basename(path):
 def _keep_only_children(repository_ctx, directory, child_names):
     if not directory.exists or not directory.is_dir:
         return
-    allowed = {name: True for name in child_names}
-    for entry in directory.readdir():
-        if allowed.get(_basename(entry), False):
+    allowed = {name.lower(): name for name in child_names}
+    entries = {_basename(entry): entry for entry in directory.readdir()}
+    for name, entry in entries.items():
+        # The packages contain both bin/Hostx64 and bin/HostX64. On Windows these are one
+        # directory, which can have either name.
+        allowed_name = allowed.get(name.lower())
+        if name == allowed_name or (allowed_name and allowed_name not in entries):
             continue
         repository_ctx.delete(entry)
 
