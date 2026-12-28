@@ -1,0 +1,6 @@
+load(":include_files_test.bzl", "include_files_test")
+
+include_files_test(
+    name = "include_files_test",
+    target_under_test = "@fake_windows_sdk//:include",
+)
