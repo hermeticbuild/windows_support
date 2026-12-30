@@ -330,6 +330,7 @@ _SUBSET_LIBRARIES = {
         "comsuppwd.lib",
     ],
     "common": [
+        "delayimp.lib",
         "exe_initialize_mta.lib",
         "iso_stdio_wide_specifiers.lib",
         "legacy_stdio_definitions.lib",
