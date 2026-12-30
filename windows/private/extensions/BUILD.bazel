@@ -1,11 +1,17 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load(":vctools_packages_test.bzl", "vctools_packages_test_suite")
 
 bzl_library(
     name = "msvc_runtime",
     srcs = ["msvc_runtime.bzl"],
     visibility = ["//windows:__subpackages__"],
-    deps = ["@bazel_tools//tools/build_defs/repo:utils.bzl"],
+    deps = [
+        ":vctools_packages",
+        "@bazel_tools//tools/build_defs/repo:utils.bzl",
+    ],
 )
+
+vctools_packages_test_suite(name = "vctools_packages_test")
 
 bzl_library(
     name = "windows_sdk",
@@ -15,4 +21,10 @@ bzl_library(
         "@bazel_tools//tools/build_defs/repo:cache.bzl",
         "@bazel_tools//tools/build_defs/repo:utils.bzl",
     ],
+)
+
+bzl_library(
+    name = "vctools_packages",
+    srcs = ["vctools_packages.bzl"],
+    visibility = ["//windows:__subpackages__"],
 )
