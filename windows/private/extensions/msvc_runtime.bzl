@@ -218,6 +218,32 @@ def _msvc_compatibility_version(msvc_version):
         fail("cannot derive the MSVC compiler compatibility version from toolset version {}: expected 14.<minor>.<build>".format(msvc_version))
     return "19.{}.{}".format(parts[1], parts[2])
 
+def _has_only_deleted_files(package_id, architectures):
+    """Whether _keep_exposed_runtime_files deletes everything a package holds.
+
+    Package ids name what a package is for, e.g.
+    `microsoft.vc.14.50.18.0.tools.hostx64.targetarm64.base`: compilers and other
+    host tools, libraries of another architecture, or OneCore libraries.
+    """
+    parts = package_id.lower().split(".")
+    if "onecore" in parts:
+        return True
+    for arch in _ARCH_TO_MSVC_COMPONENT:
+        if "host" + arch in parts:
+            return True
+        if arch not in architectures and (arch in parts or "target" + arch in parts):
+            return True
+    return False
+
+def _collect_packages_to_download(installer_manifest, architectures):
+    return {
+        package_id: pkg
+        for package_id, pkg in _collect_vctools_packages(installer_manifest, architectures).items()
+        if not _has_only_deleted_files(package_id, architectures)
+    }
+
+collect_packages_to_download_for_testing = _collect_packages_to_download
+
 def _discover_redist_version(repository_ctx, sysroot_dir):
     """Returns the version directory name under Contents/VC/Redist/MSVC, if any.
 
@@ -306,7 +332,7 @@ def _msvc_runtime_repository_impl(repository_ctx):
         repository_ctx.attr.installer_manifest_url,
         repository_ctx.attr.installer_manifest_integrity,
     )
-    packages = _collect_vctools_packages(installer_manifest.decoded_struct, repository_ctx.attr.architectures)
+    packages = _collect_packages_to_download(installer_manifest.decoded_struct, repository_ctx.attr.architectures)
 
     # Download/extract VSIX packages to look for the MSVC runtime pieces
 

@@ -1,0 +1,3 @@
+load(":packages_test.bzl", "packages_test")
+
+packages_test(name = "packages_test")
