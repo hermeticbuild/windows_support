@@ -38,3 +38,7 @@ windows_sdk.configure(
     windows_sdk_version = "10.0.26100.7705",
 )
 use_repo(windows_sdk, "windows_sdk")
+
+fake_windows_sdk = use_repo_rule("//windows_sdk:include_files_test.bzl", "fake_windows_sdk")
+
+fake_windows_sdk(name = "fake_windows_sdk")

@@ -12,6 +12,9 @@ _ARCH_PACKAGES = {
 }
 _CASE_SENSITIVITY_PROBE = ".windows_sdk_case_sensitivity_probe"
 
+# MIDL, WMI and schema sources that lie between the headers of the SDK.
+_NON_HEADER_EXTENSIONS = ["acf", "idl", "mof", "odl", "xml", "xsd"]
+
 def _basename(path):
     path_str = str(path).replace("\\", "/")
     return path_str[path_str.rfind("/") + 1:]
@@ -28,6 +31,16 @@ def _keep_only_children(repository_ctx, directory, child_names):
             continue
         repository_ctx.delete(entry)
 
+def _delete_non_headers(repository_ctx, directory):
+    if not directory.exists:
+        return
+    files = []
+    _collect_files_recursive(directory, files)
+    for file in files:
+        name = _basename(file).lower()
+        if "." in name and name.rpartition(".")[2] in _NON_HEADER_EXTENSIONS:
+            repository_ctx.delete(file)
+
 def _keep_exposed_windows_sdk_files(repository_ctx, sysroot_dir, include_version, architectures):
     _keep_only_children(repository_ctx, repository_ctx.path(sysroot_dir), ["base"] + architectures)
     _keep_only_children(repository_ctx, repository_ctx.path("{}/base".format(sysroot_dir)), ["c"])
@@ -38,6 +51,8 @@ def _keep_exposed_windows_sdk_files(repository_ctx, sysroot_dir, include_version
         repository_ctx.path("{}/base/c/Include/{}".format(sysroot_dir, include_version)),
         ["ucrt", "shared", "um", "winrt"],
     )
+    for include_dir in ["ucrt", "shared", "um", "winrt"]:
+        _delete_non_headers(repository_ctx, repository_ctx.path("{}/base/c/Include/{}/{}".format(sysroot_dir, include_version, include_dir)))
 
     seen_architectures = {}
     for arch in architectures:
@@ -48,6 +63,8 @@ def _keep_exposed_windows_sdk_files(repository_ctx, sysroot_dir, include_version
         _keep_only_children(repository_ctx, repository_ctx.path("{}/{}/c".format(sysroot_dir, arch)), ["ucrt", "um"])
         _keep_only_children(repository_ctx, repository_ctx.path("{}/{}/c/ucrt".format(sysroot_dir, arch)), [arch])
         _keep_only_children(repository_ctx, repository_ctx.path("{}/{}/c/um".format(sysroot_dir, arch)), [arch])
+
+keep_exposed_windows_sdk_files_for_testing = _keep_exposed_windows_sdk_files
 
 def _windows_sdk_package_url(package_name, version):
     pkg_id = package_name.lower()
