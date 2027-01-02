@@ -5,6 +5,16 @@
       "name": "Titouan Bion",
       "github": "ArchangelX360",
       "github_user_id": 4418480
+    },
+    {
+      "name": "Corentin Kerisit",
+      "github": "cerisier",
+      "github_user_id": 1126594
+    },
+    {
+      "name": "David Zbarsky",
+      "github": "dzbarsky",
+      "github_user_id": 1565842
     }
   ],
   "repository": ["github:hermeticbuild/windows_support"],
